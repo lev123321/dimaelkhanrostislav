@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Верификация лица</title>
+  <style>
+    body {
+      font-family: "Segoe UI", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+      background: #f7f7f7;
+      color: #333;
+    }
+    h1 {
+      font-size: 1.5rem;
+      margin-bottom: 20px;
+      text-align: center;
+    }
+    .container {
+      width: 100%;
+      max-width: 400px;
+      background: #fff;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+    input, button {
+      width: 100%;
+      margin: 10px 0;
+      padding: 10px;
+      font-size: 1rem;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+    }
+    button {
+      background: #4a90e2;
+      color: #fff;
+      border: none;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #357ab8;
+    }
+    video, canvas, img {
+      width: 100%;
+      border-radius: 8px;
+      margin: 10px 0;
+    }
+    .message {
+      font-size: 1rem;
+      font-weight: bold;
+      margin-top: 10px;
+      text-align: center;
+    }
+    .success { color: green; }
+    .error { color: red; }
+  </style>
+</head>
+<body>
+  <h1>Верификация лица</h1>
+  <div class="container">
+    <input type="file" id="fileInput" accept="image/*">
+    <button id="startCamera">📷 Использовать камеру</button>
+    <video id="video" autoplay playsinline style="display:none;"></video>
+    <button id="takePhoto" style="display:none;">Сделать фото</button>
+    <canvas id="canvas" style="display:none;"></canvas>
+    <img id="preview" alt="Фото" style="display:none;">
+    <button id="sendBtn">Отправить на проверку</button>
+    <div class="message" id="message"></div>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const startCameraBtn = document.getElementById("startCamera");
+    const takePhotoBtn = document.getElementById("takePhoto");
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const preview = document.getElementById("preview");
+    const sendBtn = document.getElementById("sendBtn");
+    const message = document.getElementById("message");
+    let imageBlob = null;
+
+    // Обработка выбора файла
+    fileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          preview.src = ev.target.result;
+          preview.style.display = "block";
+          imageBlob = dataURLtoBlob(ev.target.result);
+        };
+        reader.readAsDataURL(file);
+      }
+    });
+
+    // Запуск камеры
+    startCameraBtn.addEventListener("click", async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        video.srcObject = stream;
+        video.style.display = "block";
+        takePhotoBtn.style.display = "block";
+      } catch (err) {
+        alert("Не удалось получить доступ к камере");
+      }
+    });
+
+    // Снятие фото с камеры
+    takePhotoBtn.addEventListener("click", () => {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0);
+      const dataURL = canvas.toDataURL("image/png");
+      preview.src = dataURL;
+      preview.style.display = "block";
+      imageBlob = dataURLtoBlob(dataURL);
+    });
+
+    // Отправка в Face++
+    sendBtn.addEventListener("click", async () => {
+      if (!imageBlob) {
+        alert("Загрузите фото или сделайте снимок");
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("api_key", "mX7va4U2IaieUfdp1NNsILgTxid--cPF");
+      formData.append("api_secret", "wavLe3bml_irt6zhcUfRm-ZvTn79fa7B");
+      formData.append("image_file", imageBlob);
+
+      message.textContent = "⏳ Проверка...";
+      message.className = "message";
+
+      try {
+        const response = await fetch("https://api-us.faceplusplus.com/facepp/v3/detect", {
+          method: "POST",
+          body: formData
+        });
+        const result = await response.json();
+        if (result.faces && result.faces.length > 0) {
+          message.textContent = "✅ Лицо обнаружено, верификация пройдена";
+          message.className = "message success";
+        } else {
+          message.textContent = "❌ Лицо не обнаружено, попробуйте снова";
+          message.className = "message error";
+        }
+      } catch (err) {
+        message.textContent = "⚠ Ошибка при соединении с сервером";
+        message.className = "message error";
+      }
+    });
+
+    // Вспомогательная функция: DataURL → Blob
+    function dataURLtoBlob(dataURL) {
+      const parts = dataURL.split(';base64,');
+      const contentType = parts[0].split(':')[1];
+      const byteCharacters = atob(parts[1]);
+      const byteArrays = [];
+      for (let offset = 0; offset < byteCharacters.length; offset += 512) {
+        const slice = byteCharacters.slice(offset, offset + 512);
+        const byteNumbers = new Array(slice.length);
+        for (let i = 0; i < slice.length; i++) {
+          byteNumbers[i] = slice.charCodeAt(i);
+        }
+        const byteArray = new Uint8Array(byteNumbers);
+        byteArrays.push(byteArray);
+      }
+      return new Blob(byteArrays, { type: contentType });
+    }
+  </script>
+</body>
+</html>
